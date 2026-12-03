@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <title>Лабораторна робота</title>
+    <style>
+        :root { --bg: #fff; --tc: #333; --cb: #f9f9f9; --bc: #ddd; } /* css-змінні для світлої теми */
+        body.dark { --bg: #121212; --tc: #fff; --cb: #1e1e1e; --bc: #333; } /* css-змінні для темної теми */
+        body { font-family: sans-serif; background: var(--bg); color: var(--tc); margin: 0; padding: 20px; transition: .3s; } /* формат */
+        .container { max-width: 800px; margin: auto; }
+        button { padding: 10px; cursor: pointer; background: #007bff; color: #fff; border: none; border-radius: 5px; } /* стилізація кнопок */
+        .header-actions { display: flex; gap: 10px; align-items: center; }
+        .comment { background: var(--cb); border: 1px solid var(--bc); padding: 15px; margin-bottom: 10px; } /* стилізація коментаря */
+        .overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.6); z-index: 9; } /* фон вікна */
+        .modal { display: none; position: fixed; top: 50%; left: 50%; transform: translate(-50%,-50%); background: var(--bg); padding: 30px; border-radius: 10px; z-index: 10; width: 320px; } /* стилізація вікна */
+        .modal form { display: flex; flex-direction: column; gap: 10px; }
+        .modal input, .modal textarea { padding: 10px; background: var(--cb); color: var(--tc); border: 1px solid var(--bc); }
+        #formStatus { margin: 5px 0 0; font-size: 14px; min-height: 18px; }
+    </style>
+</head>
+<body>
+    
+    <div class="container">
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+            <h1>Відгуки</h1>
+            <div class="header-actions">
+                <button id="openModalBtn">Зворотний зв'язок</button>
+                <button id="themeBtn">Перемкнути тему</button>
+            </div>
+        </div>
+        
+        <div id="comments">Завантаження...</div>
+
+        <footer style="margin-top: 30px; border-top: 1px solid var(--bc);">
+            <h3>LocalStorage:</h3>
+            <ul id="storageData"></ul>
+        </footer>
+    </div>
+
+    <div class="overlay" id="overlay"></div> <!-- затемнення екрана при появі форми -->
+    <div class="modal" id="modal">
+        <h3>Зворотний зв'язок</h3>
+        <form id="contactForm" novalidate>
+            <input type="text" name="name" placeholder="Ім'я *" required>
+            <input type="email" name="email" placeholder="Email *" required>
+            <input type="text" name="subject" placeholder="Тема *" required>
+            <input type="tel" name="phone" placeholder="Телефон (необов'язково)">
+            <textarea name="message" rows="4" placeholder="Повідомлення *" required></textarea>
+            <p id="formStatus" aria-live="polite"></p>
+            <button type="submit">Надіслати</button>
+            <button type="button" id="closeBtn" style="background: #dc3545;">Закрити</button>
+        </form>
+    </div>
+
+    <script>
+        const ls = localStorage;
+        ls.setItem('OS', navigator.platform);
+        ls.setItem('Browser', navigator.userAgent);
+        
+        const storageKeys = Object.keys(ls);
+        const storageItemsHtml = storageKeys.map(k => `<li><b>${k}:</b> ${ls.getItem(k)}</li>`);
+        document.getElementById('storageData').innerHTML = storageItemsHtml.join('');
+
+        const fetchUrl = 'https://jsonplaceholder.typicode.com/posts/19/comments';
+        fetch(fetchUrl)
+            .then(r => r.json())
+            .then(d => {
+                const commentsHtml = d.map(c => `<div class="comment"><h4>${c.name}</h4><em>${c.email}</em><p>${c.body}</p></div>`);
+                document.getElementById('comments').innerHTML = commentsHtml.join('');
+            })
+            .catch(() => {
+                document.getElementById('comments').innerText = 'Помилка';
+            });
+
+        const m = document.getElementById('modal');
+        const o = document.getElementById('overlay');
+
+        const openModal = () => {
+            m.style.display = 'block';
+            o.style.display = 'block';
+        };
+
+        const closeModal = () => {
+            m.style.display = 'none';
+            o.style.display = 'none';
+        };
+
+        setTimeout(openModal, 60000);
+        document.getElementById('openModalBtn').onclick = openModal;
+        document.getElementById('closeBtn').onclick = closeModal;
+        o.onclick = closeModal;
+
+        const contactForm = document.getElementById('contactForm');
+        const formStatus = document.getElementById('formStatus');
+
+        contactForm.addEventListener('submit', async (event) => {
+            event.preventDefault();
+            formStatus.textContent = 'Надсилання...';
+            formStatus.style.color = 'inherit';
+
+            const formData = new FormData(contactForm);
+            const payload = {
+                name: formData.get('name') ?? '',
+                email: formData.get('email') ?? '',
+                subject: formData.get('subject') ?? '',
+                phone: formData.get('phone') ?? '',
+                message: formData.get('message') ?? ''
+            };
+
+            try {
+                const response = await fetch('/api/contact', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(payload)
+                });
+
+                const data = await response.json();
+
+                if (response.ok) {
+                    formStatus.textContent = `${data.message} (ID: ${data.id})`;
+                    formStatus.style.color = 'green';
+                    contactForm.reset(); // чистка після успіху
+                } else {
+                    formStatus.textContent = data.error || 'Помилка валідації.';
+                    formStatus.style.color = '#dc3545';
+                }
+            } catch {
+                formStatus.textContent = 'Не вдалося з’єднатися із сервером.';
+                formStatus.style.color = '#dc3545';
+            }
+        });
+
+        const currentHour = new Date().getHours();
+        const bodyTag = document.body;
+        
+        if (currentHour >= 7 && currentHour < 21) {
+            bodyTag.className = '';
+        } else {
+            bodyTag.className = 'dark';
+        }
+        
+        document.getElementById('themeBtn').onclick = () => {
+            bodyTag.classList.toggle('dark');
+        };
+    </script>
+</body>
+</html>
